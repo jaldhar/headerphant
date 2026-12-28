@@ -57,8 +57,13 @@ typedef struct arena_s {
  */
 static inline void arena_pinit(arena_t *const are, const size_t n) {
 	are->n = n;
-	are->store = malloc(n);
-	are->err = are->store == NULL ? ARENA_ERR_ALLOC : ARENA_ERR_OK;
+	if (n == 0) {
+		are->store = NULL;
+		are->err = ARENA_ERR_OK;
+	} else {
+		are->store = malloc(n);
+		are->err = are->store == NULL ? ARENA_ERR_ALLOC : ARENA_ERR_OK;
+	}
 	are->len = 0U;
 }
 
@@ -94,6 +99,9 @@ static inline void arena_reset(arena_t *const are) {
  * @brief Free the arena's backing storage.
  * @param[in,out] are Initialized arena or NULL.
  * @param[in] free_self Free the arena object if true or reset it if false.
+ * @post Clear len and restore ARENA_ERR_OK. The next allocation reuses the start
+ * of the same storage with the full capacity available.
+ * @note If `free_self` is true, the pointer to the arena may become invalid after this call.
  */
 static inline void arena_destroy(arena_t *const are, const bool free_self) {
 	if (are) {
@@ -120,11 +128,11 @@ static inline void arena_destroy(arena_t *const are, const bool free_self) {
  * changing len, capacity or previous allocations.
  */
 static inline void *arena_alloc(arena_t *const are, const size_t len) {
-	if (len == SIZE_MAX || are->len + len > are->n) {
+	if (len == SIZE_MAX || len > are->n - are->len) {
 		are->err = ARENA_ERR_ALLOC;
 		return NULL;
 	}
-	void* allocated = (char*)are->store + are->len;
+	void* allocated = ((char*)are->store) + are->len;
 	are->err = ARENA_ERR_OK;
 	are->len += len;
 	return allocated;
